@@ -1,0 +1,33 @@
+name: x87 regression
+on:
+  push:
+    branches: ['fix/x87-fisttp-int64-overflow']
+  workflow_dispatch:
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: gcc -O2 -Wall -Wextra -Werror -static tests/test_fisttp_m64_boundary.c -o fisttp-test
+      - run: ./fisttp-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fisttp-guest
+          path: fisttp-test
+  arm64:
+    needs: native
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [Debug, Release]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: fisttp-guest
+      - run: chmod +x fisttp-test
+      - run: sudo apt-get update && sudo apt-get install -y build-essential cmake python3
+      - run: cmake -S . -B build -DARM_DYNAREC=ON -DCMAKE_BUILD_TYPE=${{ matrix.config }} -DBOX64_FISTTP_TEST_BINARY="$PWD/fisttp-test"
+      - run: cmake --build build -j2
+      - run: ctest --test-dir build -R '^fisttp_m64_boundary_interpreter$' --output-on-failure --no-tests=error
