@@ -31,3 +31,5 @@ jobs:
       - run: cmake -S . -B build -DARM_DYNAREC=ON -DCMAKE_BUILD_TYPE=${{ matrix.config }} -DBOX64_FISTTP_TEST_BINARY="$PWD/fisttp-test"
       - run: cmake --build build -j2
       - run: ctest --test-dir build -R '^fisttp_m64_boundary_interpreter$' --output-on-failure --no-tests=error
+
+      - run: ctest --test-dir build --output-on-failure --no-tests=error
