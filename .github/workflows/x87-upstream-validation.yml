@@ -1,0 +1,34 @@
+name: x87 upstream validation
+on:
+  push:
+    branches: ['test/x87-fisttp-upstream-validation']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          tests/test40 > /tmp/committed.out
+          diff -u tests/ref40.txt /tmp/committed.out
+          for flags in '-O0 -g' '-O2'; do
+            gcc $flags -Wall -Wextra -Werror -no-pie tests/test40.c -o /tmp/test40
+            /tmp/test40 > /tmp/native.out
+            diff -u tests/ref40.txt /tmp/native.out
+          done
+  arm64:
+    runs-on: ubuntu-24.04-arm
+    needs: native
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [Debug, Release]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y build-essential cmake python3
+      - run: cmake -S . -B build -DARM_DYNAREC=ON -DCMAKE_BUILD_TYPE=${{ matrix.config }}
+      - run: cmake --build build -j2
+      - run: ctest --test-dir build -R '^fisttp_m64_boundary_interpreter$' --output-on-failure --no-tests=error
+      - run: ctest --test-dir build --output-on-failure --no-tests=error
