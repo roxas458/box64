@@ -3249,6 +3249,27 @@ void emit_x87_round_value(dynarec_arm_t* dyn, int ninst, int dest, int src, int 
 int emit_x87_integer_store_value(dynarec_arm_t* dyn, int ninst, int src, int bits, int single, int truncate)
 {
     const int result = fpu_get_scratch(dyn, ninst);
+    // FISTTP m64: the valid double range is [-2^63, 2^63).
+    // Check independently of host FPSR and preserve sticky guest flags.
+    if (bits == 64 && truncate && !single) {
+        MOV64x(x5, 0x43e0000000000000ULL);
+        FMOVDx(result, x5);
+        FCMGTD(result, result, src);
+        FMOVxD(x5, result);
+        TBNZ(x5, 0, 4 * 4);
+        LDRH_U12(x5, xEmu, offsetof(x64emu_t, sw));
+        ORRw_mask(x5, x5, 0, 0);
+        STRH_U12(x5, xEmu, offsetof(x64emu_t, sw));
+
+        MOV64x(x5, 0xc3e0000000000000ULL);
+        FMOVDx(result, x5);
+        FCMGTD(result, result, src);
+        FMOVxD(x5, result);
+        TBZ(x5, 0, 4 * 4);
+        LDRH_U12(x5, xEmu, offsetof(x64emu_t, sw));
+        ORRw_mask(x5, x5, 0, 0);
+        STRH_U12(x5, xEmu, offsetof(x64emu_t, sw));
+    }
     if (cpuext.frintts && bits == 64) {
         if (truncate) {
             FRINT64ZD(result, src);
